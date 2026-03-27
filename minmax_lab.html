@@ -1,0 +1,689 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Minimax Algorithm — Lab</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;600;700&family=Syne:wght@400;600;700;800&display=swap');
+
+  :root {
+    --bg: #0a0a0f;
+    --surface: #111118;
+    --panel: #16161f;
+    --border: #252535;
+    --accent: #7c6af7;
+    --accent2: #f7a26a;
+    --green: #4af7a0;
+    --red: #f76a6a;
+    --text: #e8e8f0;
+    --muted: #666680;
+    --mono: 'JetBrains Mono', monospace;
+    --sans: 'Syne', sans-serif;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Grid background */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(124,106,247,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(124,106,247,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .wrapper { position: relative; z-index: 1; max-width: 1200px; margin: 0 auto; padding: 2rem 1.5rem; }
+
+  header { margin-bottom: 3rem; border-bottom: 1px solid var(--border); padding-bottom: 1.5rem; }
+  header h1 { font-size: 2.4rem; font-weight: 800; letter-spacing: -0.02em; }
+  header h1 span { color: var(--accent); }
+  header p { color: var(--muted); font-family: var(--mono); font-size: 0.8rem; margin-top: 0.4rem; }
+
+  .layout { display: grid; grid-template-columns: 340px 1fr; gap: 1.5rem; align-items: start; }
+
+  /* BOARD */
+  .board-panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1.5rem;
+  }
+
+  .board-panel h2 { font-size: 0.75rem; letter-spacing: 0.15em; text-transform: uppercase; color: var(--muted); margin-bottom: 1rem; font-family: var(--mono); }
+
+  .board {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    margin-bottom: 1rem;
+  }
+
+  .cell {
+    aspect-ratio: 1;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--mono);
+    font-size: 2rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    user-select: none;
+  }
+  .cell:hover:not(.taken) { border-color: var(--accent); background: rgba(124,106,247,0.08); }
+  .cell.x { color: var(--accent); }
+  .cell.o { color: var(--accent2); }
+  .cell.taken { cursor: not-allowed; }
+  .cell.win { background: rgba(74,247,160,0.1); border-color: var(--green); }
+
+  .status-bar {
+    font-family: var(--mono);
+    font-size: 0.78rem;
+    padding: 0.6rem 0.8rem;
+    background: var(--surface);
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    margin-bottom: 1rem;
+  }
+  .status-bar .label { color: var(--muted); }
+  .status-bar .val { color: var(--green); font-weight: 600; }
+  .status-bar .val.bad { color: var(--red); }
+  .status-bar .val.draw { color: var(--accent2); }
+
+  .controls { display: flex; flex-direction: column; gap: 0.5rem; }
+
+  .depth-selector { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+  .depth-btn {
+    flex: 1;
+    padding: 0.5rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 0.78rem;
+    cursor: pointer;
+    transition: all 0.15s;
+    text-align: center;
+  }
+  .depth-btn.active { border-color: var(--accent); color: var(--accent); background: rgba(124,106,247,0.1); }
+  .depth-btn:hover:not(.active) { border-color: #444; color: var(--text); }
+
+  .btn {
+    width: 100%;
+    padding: 0.65rem 1rem;
+    border-radius: 6px;
+    border: none;
+    cursor: pointer;
+    font-family: var(--mono);
+    font-size: 0.8rem;
+    font-weight: 600;
+    transition: all 0.15s;
+  }
+  .btn-primary { background: var(--accent); color: white; }
+  .btn-primary:hover { background: #6a58e0; }
+  .btn-secondary { background: var(--surface); color: var(--text); border: 1px solid var(--border); }
+  .btn-secondary:hover { border-color: #444; }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  .mode-toggle { display: flex; gap: 0.4rem; }
+  .mode-btn {
+    flex: 1;
+    padding: 0.45rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 0.72rem;
+    cursor: pointer;
+    text-align: center;
+    transition: all 0.15s;
+  }
+  .mode-btn.active { border-color: var(--accent2); color: var(--accent2); background: rgba(247,162,106,0.1); }
+
+  /* RIGHT PANEL */
+  .right-panel { display: flex; flex-direction: column; gap: 1.2rem; }
+
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1.2rem 1.5rem;
+  }
+  .panel h2 { font-size: 0.72rem; letter-spacing: 0.15em; text-transform: uppercase; color: var(--muted); margin-bottom: 1rem; font-family: var(--mono); }
+
+  /* STATS */
+  .stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.8rem; }
+  .stat-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 0.8rem;
+  }
+  .stat-card .s-label { font-family: var(--mono); font-size: 0.65rem; color: var(--muted); margin-bottom: 0.3rem; }
+  .stat-card .s-val { font-family: var(--mono); font-size: 1.3rem; font-weight: 700; color: var(--accent); }
+  .stat-card .s-val.orange { color: var(--accent2); }
+  .stat-card .s-val.green { color: var(--green); }
+
+  /* COMPARISON TABLE */
+  .comp-table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 0.75rem; }
+  .comp-table th {
+    text-align: left; padding: 0.5rem 0.7rem;
+    border-bottom: 1px solid var(--border);
+    color: var(--muted); font-weight: 600; font-size: 0.68rem; letter-spacing: 0.08em;
+  }
+  .comp-table td { padding: 0.55rem 0.7rem; border-bottom: 1px solid rgba(255,255,255,0.04); }
+  .comp-table tr:last-child td { border-bottom: none; }
+  .comp-table .pill {
+    display: inline-block;
+    padding: 0.15rem 0.5rem;
+    border-radius: 100px;
+    font-size: 0.68rem;
+    font-weight: 600;
+  }
+  .pill-green { background: rgba(74,247,160,0.15); color: var(--green); }
+  .pill-orange { background: rgba(247,162,106,0.15); color: var(--accent2); }
+  .pill-red { background: rgba(247,106,106,0.15); color: var(--red); }
+
+  /* EXPLANATION */
+  .explanation { font-size: 0.82rem; line-height: 1.7; color: #b0b0c8; }
+  .explanation h3 { font-size: 0.9rem; font-weight: 700; color: var(--text); margin: 1rem 0 0.4rem; font-family: var(--sans); }
+  .explanation h3:first-child { margin-top: 0; }
+  .explanation code {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 0.1em 0.4em;
+    font-family: var(--mono);
+    font-size: 0.78rem;
+    color: var(--accent);
+  }
+
+  /* LOG */
+  .log {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 0.8rem 1rem;
+    font-family: var(--mono);
+    font-size: 0.72rem;
+    color: var(--muted);
+    max-height: 130px;
+    overflow-y: auto;
+    line-height: 1.8;
+  }
+  .log .log-entry { display: flex; gap: 0.8rem; }
+  .log .log-time { color: var(--accent); min-width: 60px; }
+  .log .log-msg { color: var(--text); }
+  .log .log-detail { color: var(--muted); margin-left: auto; }
+
+  .tag { display: inline-block; padding: 0.1rem 0.4rem; border-radius: 4px; font-size: 0.65rem; font-family: var(--mono); font-weight: 600; vertical-align: middle; }
+  .tag-x { background: rgba(124,106,247,0.2); color: var(--accent); }
+  .tag-o { background: rgba(247,162,106,0.2); color: var(--accent2); }
+
+  .sep { height: 1px; background: var(--border); margin: 0.5rem 0; }
+
+  @media (max-width: 800px) {
+    .layout { grid-template-columns: 1fr; }
+    .stats-grid { grid-template-columns: repeat(3, 1fr); }
+  }
+</style>
+</head>
+<body>
+<div class="wrapper">
+  <header>
+    <h1>Minimax <span>Algorithm</span> — Lab</h1>
+    <p>// Tic-Tac-Toe · Two-player · AI with variable depth search</p>
+  </header>
+
+  <div class="layout">
+    <!-- LEFT: BOARD -->
+    <div class="board-panel">
+      <h2>// Game Board</h2>
+      <div class="board" id="board">
+        <div class="cell" data-i="0"></div>
+        <div class="cell" data-i="1"></div>
+        <div class="cell" data-i="2"></div>
+        <div class="cell" data-i="3"></div>
+        <div class="cell" data-i="4"></div>
+        <div class="cell" data-i="5"></div>
+        <div class="cell" data-i="6"></div>
+        <div class="cell" data-i="7"></div>
+        <div class="cell" data-i="8"></div>
+      </div>
+
+      <div class="status-bar" id="statusBar">
+        <span class="label">Status: </span><span class="val" id="statusText">Your turn (X)</span>
+      </div>
+
+      <div class="controls">
+        <div style="font-family:var(--mono);font-size:0.68rem;color:var(--muted);margin-bottom:2px;">Search Depth</div>
+        <div class="depth-selector" id="depthSelector">
+          <div class="depth-btn active" data-d="9">Depth 9<br><span style="font-size:0.6rem;color:#555">Full</span></div>
+          <div class="depth-btn" data-d="4">Depth 4<br><span style="font-size:0.6rem;color:#555">Mid</span></div>
+          <div class="depth-btn" data-d="2">Depth 2<br><span style="font-size:0.6rem;color:#555">Shallow</span></div>
+        </div>
+
+        <div style="font-family:var(--mono);font-size:0.68rem;color:var(--muted);margin-bottom:2px;margin-top:0.4rem;">Mode</div>
+        <div class="mode-toggle">
+          <div class="mode-btn active" id="modeHuman">Human vs AI</div>
+          <div class="mode-btn" id="modeAI">AI vs AI</div>
+        </div>
+
+        <button class="btn btn-primary" id="aiMoveBtn" style="margin-top:0.4rem;">▶ AI Move (O)</button>
+        <button class="btn btn-secondary" id="resetBtn">↺ Reset Board</button>
+        <button class="btn btn-secondary" id="runAllBtn">⚡ Run All Depths &amp; Compare</button>
+      </div>
+    </div>
+
+    <!-- RIGHT -->
+    <div class="right-panel">
+
+      <!-- LIVE STATS -->
+      <div class="panel">
+        <h2>// Last AI Move Stats</h2>
+        <div class="stats-grid">
+          <div class="stat-card">
+            <div class="s-label">Best Move</div>
+            <div class="s-val" id="statMove">—</div>
+          </div>
+          <div class="stat-card">
+            <div class="s-label">Nodes Expanded</div>
+            <div class="s-val orange" id="statNodes">—</div>
+          </div>
+          <div class="stat-card">
+            <div class="s-label">Time Taken</div>
+            <div class="s-val green" id="statTime">—</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- COMPARISON TABLE -->
+      <div class="panel">
+        <h2>// Depth Comparison (Current Board)</h2>
+        <table class="comp-table" id="compTable">
+          <thead>
+            <tr>
+              <th>Depth</th>
+              <th>Best Move</th>
+              <th>Nodes Expanded</th>
+              <th>Time (ms)</th>
+              <th>Optimality</th>
+            </tr>
+          </thead>
+          <tbody id="compBody">
+            <tr><td colspan="5" style="color:var(--muted);font-size:0.72rem;padding:1rem 0.7rem;">Click "Run All Depths" to populate</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- LOG -->
+      <div class="panel">
+        <h2>// Move Log</h2>
+        <div class="log" id="log">
+          <div class="log-entry"><span class="log-time">ready</span><span class="log-msg">Minimax engine initialized. Waiting for moves…</span></div>
+        </div>
+      </div>
+
+      <!-- EXPLANATION -->
+      <div class="panel">
+        <h2>// Algorithm Explanation</h2>
+        <div class="explanation" id="explanation">
+          <h3>How Minimax Works</h3>
+          The Minimax algorithm explores a game tree to find the optimal move. It alternates between two players: the <strong>Maximizer</strong> (AI, tries to maximize score) and the <strong>Minimizer</strong> (Human, tries to minimize AI's score).
+
+          <h3>Key Methods</h3>
+          <code>is_terminal(state)</code> — checks if the game is over (win/lose/draw).<br>
+          <code>utility(state)</code> — returns <code>+10</code> for AI win, <code>-10</code> for human win, <code>0</code> for draw.<br>
+          <code>heuristic(state)</code> — used at depth limit: counts open lines for each player.<br>
+          <code>minimax(state, depth, maximizing)</code> — the recursive core. At each level, MAX picks the highest-value child, MIN picks the lowest.<br>
+          <code>best_move(state)</code> — calls minimax on each legal move and returns the best.
+
+          <h3>Depth Effects</h3>
+          <strong>Depth 9:</strong> Full game tree (up to ~255k nodes from empty). Always optimal. Slowest.<br>
+          <strong>Depth 4:</strong> Sees 4 moves ahead. Mostly optimal; may miss distant wins. Much faster.<br>
+          <strong>Depth 2:</strong> Sees only 2 moves ahead. Uses heuristic. Can make suboptimal moves. Fastest.
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script>
+// ============================================================
+// MINIMAX ENGINE
+// ============================================================
+class Minimax {
+  constructor(maxDepth = 9) {
+    this.maxDepth = maxDepth;
+    this.nodesExpanded = 0;
+  }
+
+  // Check terminal: return 'X', 'O', 'draw', or null
+  isTerminal(state) {
+    const wins = [
+      [0,1,2],[3,4,5],[6,7,8],
+      [0,3,6],[1,4,7],[2,5,8],
+      [0,4,8],[2,4,6]
+    ];
+    for (const [a,b,c] of wins) {
+      if (state[a] && state[a] === state[b] && state[a] === state[c]) return state[a];
+    }
+    if (state.every(c => c !== null)) return 'draw';
+    return null;
+  }
+
+  // Return winning line cells (for UI highlighting)
+  winningLine(state) {
+    const wins = [
+      [0,1,2],[3,4,5],[6,7,8],
+      [0,3,6],[1,4,7],[2,5,8],
+      [0,4,8],[2,4,6]
+    ];
+    for (const line of wins) {
+      const [a,b,c] = line;
+      if (state[a] && state[a] === state[b] && state[a] === state[c]) return line;
+    }
+    return null;
+  }
+
+  // Terminal utility: depth bonus rewards faster wins
+  utility(state, depth) {
+    const result = this.isTerminal(state);
+    if (result === 'O') return 10 + depth;  // AI wins (faster = better)
+    if (result === 'X') return -10 - depth; // Human wins (faster = worse for AI)
+    return 0; // draw
+  }
+
+  // Heuristic: score non-terminal states at depth limit
+  // Count lines open to each player
+  heuristic(state) {
+    const lines = [
+      [0,1,2],[3,4,5],[6,7,8],
+      [0,3,6],[1,4,7],[2,5,8],
+      [0,4,8],[2,4,6]
+    ];
+    let score = 0;
+    for (const [a,b,c] of lines) {
+      const cells = [state[a], state[b], state[c]];
+      const oCount = cells.filter(v => v === 'O').length;
+      const xCount = cells.filter(v => v === 'X').length;
+      if (xCount === 0) score += oCount * oCount; // open for O
+      if (oCount === 0) score -= xCount * xCount; // open for X
+    }
+    return score;
+  }
+
+  // Core Minimax with depth limit + heuristic
+  minimax(state, depth, maximizingPlayer) {
+    this.nodesExpanded++;
+
+    const terminal = this.isTerminal(state);
+    if (terminal !== null) return this.utility(state, depth);
+    if (depth === 0) return this.heuristic(state); // depth limit: use heuristic
+
+    const moves = state.map((v,i) => v === null ? i : -1).filter(i => i >= 0);
+
+    if (maximizingPlayer) {
+      let maxVal = -Infinity;
+      for (const move of moves) {
+        const newState = [...state];
+        newState[move] = 'O';
+        const val = this.minimax(newState, depth - 1, false);
+        maxVal = Math.max(maxVal, val);
+      }
+      return maxVal;
+    } else {
+      let minVal = Infinity;
+      for (const move of moves) {
+        const newState = [...state];
+        newState[move] = 'X';
+        const val = this.minimax(newState, depth - 1, true);
+        minVal = Math.min(minVal, val);
+      }
+      return minVal;
+    }
+  }
+
+  // Find best move for AI (O = maximizer)
+  bestMove(state) {
+    this.nodesExpanded = 0;
+    const t0 = performance.now();
+
+    const moves = state.map((v,i) => v === null ? i : -1).filter(i => i >= 0);
+    let bestVal = -Infinity;
+    let bestMv = moves[0];
+
+    for (const move of moves) {
+      const newState = [...state];
+      newState[move] = 'O';
+      const val = this.minimax(newState, this.maxDepth - 1, false);
+      if (val > bestVal) { bestVal = val; bestMv = move; }
+    }
+
+    const elapsed = performance.now() - t0;
+    return { move: bestMv, nodes: this.nodesExpanded, time: elapsed.toFixed(2), score: bestVal };
+  }
+}
+
+// ============================================================
+// UI
+// ============================================================
+let board = Array(9).fill(null);
+let currentDepth = 9;
+let gameOver = false;
+let humanVsAI = true;
+let moveCount = 0;
+
+const cells = document.querySelectorAll('.cell');
+const statusText = document.getElementById('statusText');
+const statusBar = document.getElementById('statusBar');
+const statMove = document.getElementById('statMove');
+const statNodes = document.getElementById('statNodes');
+const statTime = document.getElementById('statTime');
+const logEl = document.getElementById('log');
+const aiMoveBtn = document.getElementById('aiMoveBtn');
+
+function renderBoard(highlight = []) {
+  cells.forEach((cell, i) => {
+    cell.textContent = board[i] || '';
+    cell.className = 'cell';
+    if (board[i]) { cell.classList.add(board[i].toLowerCase()); cell.classList.add('taken'); }
+    if (highlight.includes(i)) cell.classList.add('win');
+  });
+}
+
+function setStatus(msg, type = '') {
+  statusText.textContent = msg;
+  statusText.className = 'val' + (type ? ' ' + type : '');
+}
+
+function addLog(move, nodes, time, depth, extra='') {
+  const entry = document.createElement('div');
+  entry.className = 'log-entry';
+  entry.innerHTML = `
+    <span class="log-time">move #${++moveCount}</span>
+    <span class="log-msg">AI→cell ${move} | d=${depth} | nodes=${nodes}</span>
+    <span class="log-detail">${time}ms ${extra}</span>
+  `;
+  logEl.prepend(entry);
+}
+
+function humanMove(i) {
+  if (gameOver || board[i] || !humanVsAI) return;
+  board[i] = 'X';
+  renderBoard();
+  const result = new Minimax().isTerminal(board);
+  if (result) { endGame(result); return; }
+  setStatus('AI thinking…');
+  aiMoveBtn.disabled = true;
+  setTimeout(doAIMove, 60);
+}
+
+function doAIMove() {
+  if (gameOver) return;
+  const mm = new Minimax(currentDepth);
+  const { move, nodes, time, score } = mm.bestMove(board);
+  if (move === undefined) return;
+  board[move] = 'O';
+
+  statMove.textContent = `Cell ${move}`;
+  statNodes.textContent = nodes.toLocaleString();
+  statTime.textContent = time + 'ms';
+  addLog(move, nodes.toLocaleString(), time, currentDepth);
+
+  renderBoard();
+  const result = mm.isTerminal(board);
+  if (result) {
+    const line = mm.winningLine(board);
+    renderBoard(line || []);
+    endGame(result);
+  } else {
+    setStatus('Your turn (X)');
+    aiMoveBtn.disabled = false;
+  }
+}
+
+function endGame(result) {
+  gameOver = true;
+  aiMoveBtn.disabled = true;
+  if (result === 'draw') setStatus('Draw!', 'draw');
+  else if (result === 'O') setStatus('AI Wins! 🤖', 'bad');
+  else setStatus('You Win! 🎉');
+}
+
+function resetGame() {
+  board = Array(9).fill(null);
+  gameOver = false;
+  moveCount = 0;
+  renderBoard();
+  setStatus(humanVsAI ? 'Your turn (X)' : 'AI vs AI — Click AI Move');
+  aiMoveBtn.disabled = false;
+  statMove.textContent = '—';
+  statNodes.textContent = '—';
+  statTime.textContent = '—';
+}
+
+// Depth selector
+document.querySelectorAll('.depth-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.depth-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    currentDepth = parseInt(btn.dataset.d);
+  });
+});
+
+// Mode
+document.getElementById('modeHuman').addEventListener('click', () => {
+  humanVsAI = true;
+  document.getElementById('modeHuman').classList.add('active');
+  document.getElementById('modeAI').classList.remove('active');
+  resetGame();
+});
+document.getElementById('modeAI').addEventListener('click', () => {
+  humanVsAI = false;
+  document.getElementById('modeAI').classList.add('active');
+  document.getElementById('modeHuman').classList.remove('active');
+  resetGame();
+  setStatus('AI vs AI — Click AI Move');
+});
+
+// Cells click
+cells.forEach(cell => {
+  cell.addEventListener('click', () => humanMove(parseInt(cell.dataset.i)));
+});
+
+aiMoveBtn.addEventListener('click', () => {
+  if (gameOver) return;
+  if (!humanVsAI) {
+    // AI vs AI: alternate
+    const turn = board.filter(Boolean).length % 2 === 0 ? 'X' : 'O';
+    // manually play a move for X if needed
+    if (turn === 'X') {
+      const mmX = new Minimax(currentDepth);
+      const res = mmX.bestMove(board.map(v => v === 'O' ? 'X' : v === 'X' ? 'O' : null));
+      // flip back
+      board[res.move] = 'X';
+      renderBoard();
+      const terminal = mmX.isTerminal(board);
+      if (terminal) { endGame(terminal); return; }
+    }
+    doAIMove();
+  } else {
+    doAIMove();
+  }
+});
+
+resetBtn.addEventListener('click', resetGame);
+
+// Run All Depths comparison
+document.getElementById('runAllBtn').addEventListener('click', () => {
+  const depths = [9, 4, 2];
+  const results = [];
+  const snapshot = [...board];
+
+  for (const d of depths) {
+    const mm = new Minimax(d);
+    const { move, nodes, time } = mm.bestMove(snapshot);
+    results.push({ depth: d, move, nodes, time });
+  }
+
+  // Determine optimality relative to depth-9
+  const optimalMove = results[0].move;
+  const tbody = document.getElementById('compBody');
+  tbody.innerHTML = '';
+
+  results.forEach(r => {
+    const isOptimal = r.move === optimalMove;
+    const pill = r.depth === 9
+      ? `<span class="pill pill-green">Optimal</span>`
+      : isOptimal
+        ? `<span class="pill pill-green">Matches d=9</span>`
+        : `<span class="pill pill-orange">Suboptimal</span>`;
+
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td><strong>Depth ${r.depth}</strong></td>
+      <td>Cell ${r.move !== undefined ? r.move : '—'}</td>
+      <td style="color:var(--accent2)">${r.nodes.toLocaleString()}</td>
+      <td style="color:var(--green)">${r.time}</td>
+      <td>${pill}</td>
+    `;
+    tbody.appendChild(tr);
+  });
+
+  // Add analysis row
+  const trNote = document.createElement('tr');
+  trNote.innerHTML = `
+    <td colspan="5" style="color:var(--muted);font-size:0.68rem;padding:0.6rem 0.7rem;border-top:1px solid var(--border)">
+      ⚡ Depth 9→4 speedup: ~${(results[0].nodes / Math.max(results[1].nodes,1)).toFixed(0)}x fewer nodes &nbsp;|&nbsp;
+      Depth 9→2 speedup: ~${(results[0].nodes / Math.max(results[2].nodes,1)).toFixed(0)}x fewer nodes
+    </td>
+  `;
+  tbody.appendChild(trNote);
+});
+
+// Init
+renderBoard();
+setStatus('Your turn (X)');
+</script>
+</body>
+</html>
